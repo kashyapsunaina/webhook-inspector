@@ -1,0 +1,203 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Webhook Inspector</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f3f4f6;
+            color: #222;
+        }
+
+        header {
+            background: #171923;
+            color: white;
+            padding: 22px 35px;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 35px auto;
+            padding: 20px;
+        }
+
+        .panel {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px #00000010;
+        }
+
+        button {
+            background: #4f46e5;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button:hover {
+            background: #3730a3;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 12px 0;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+
+        .request-list {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+
+        .request-item {
+            background: #eef2ff;
+            padding: 12px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .request-item:hover {
+            background: #c7d2fe;
+        }
+
+        pre {
+            background: #171923;
+            color: #a7f3d0;
+            padding: 18px;
+            border-radius: 8px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .status {
+            color: green;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>Webhook Inspector</header>
+
+<div class="container">
+
+    <div class="panel">
+        <h2>Generate Webhook URL</h2>
+        <button onclick="generateURL()">Generate URL</button>
+        <input type="text" id="webhookURL" placeholder="Your webhook URL will appear here" readonly>
+        <p id="status"></p>
+    </div>
+
+    <div class="panel hidden" id="dashboard">
+        <h2>Live Request Dashboard</h2>
+        <p class="status" id="connection">Connecting...</p>
+        <h3>Received Requests</h3>
+        <div class="request-list" id="requestList"></div>
+    </div>
+
+    <div class="panel hidden" id="details">
+        <h2>Request Details</h2>
+        <pre id="requestData"></pre>
+    </div>
+
+</div>
+
+<script>
+    let sessionId = null;
+    let eventSource = null;
+    let requests = [];
+
+    async function generateURL() {
+
+        const response = await fetch('/api/generate', {
+            method: 'POST'
+        });
+
+        const data = await response.json();
+
+        sessionId = data.sessionId;
+
+        document.getElementById('webhookURL').value = data.webhookUrl;
+        document.getElementById('status').innerText = 'Webhook URL generated successfully!';
+
+        document.getElementById('dashboard').classList.remove('hidden');
+
+        if (eventSource) {
+            eventSource.close();
+        }
+
+        requests = [];
+        document.getElementById('requestList').innerHTML = '';
+        document.getElementById('details').classList.add('hidden');
+
+        connectLiveUpdates();
+    }
+
+    function connectLiveUpdates() {
+
+        eventSource = new EventSource('/api/events/' + sessionId);
+
+        eventSource.onopen = () => {
+            document.getElementById('connection').innerText = '● Live connection active';
+        };
+
+        eventSource.onmessage = (event) => {
+            const request = JSON.parse(event.data);
+            requests.push(request);
+            displayRequest(request, requests.length - 1);
+        };
+
+        eventSource.onerror = () => {
+            document.getElementById('connection').innerText = 'Connection interrupted';
+        };
+    }
+
+    function displayRequest(request, index) {
+
+        const item = document.createElement('div');
+        item.className = 'request-item';
+        item.innerText = request.method + ' - ' +
+            new Date(request.timestamp).toLocaleTimeString();
+
+        item.onclick = () => showDetails(index);
+
+        document.getElementById('requestList').appendChild(item);
+    }
+
+    function showDetails(index) {
+
+        document.getElementById('details').classList.remove('hidden');
+
+        document.getElementById('requestData').innerText =
+            JSON.stringify(requests[index], null, 2);
+    }
+</script>
+
+</body>
+</html>
